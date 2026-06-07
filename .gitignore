@@ -1,0 +1,26 @@
+# Frontend (Node)
+stockarena-frontend/node_modules/
+stockarena-frontend/dist/
+stockarena-frontend/build/
+stockarena-frontend/.env
+
+# Backend (Go)
+stockarena-backend/bin/
+stockarena-backend/tmp/
+stockarena-backend/vendor/
+stockarena-backend/*.exe
+stockarena-backend/*.out
+stockarena-backend/node_modules/
+
+# Common
+.env
+.env.*
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
