@@ -6,7 +6,7 @@ class SocketServer {
     this.engine = engine;
     this.io = new Server(httpServer, {
       cors: {
-        origin: process.env.FRONTEND_URL || 'https://www.goodstocks.in',
+      origin: [process.env.FRONTEND_URL, 'https://www.goodstocks.in'],
         methods: ['GET', 'POST'],
       },
     });
