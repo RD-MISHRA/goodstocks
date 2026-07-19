@@ -1,12 +1,29 @@
 const { Server } = require('socket.io');
 const SessionManager = require('../engine/SessionManager');
 
+// Allowed browser origins for the socket handshake. FRONTEND_URL may be a single
+// URL or a comma-separated list; the site's apex + www are always included, and
+// localhost is allowed for dev. Falsy/blank entries are dropped so an unset
+// FRONTEND_URL can never inject `undefined` into the allowlist.
+function allowedOrigins() {
+  const fromEnv = (process.env.FRONTEND_URL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [
+    ...fromEnv,
+    'https://goodstocks.in',
+    'https://www.goodstocks.in',
+    'http://localhost:5173',
+  ];
+}
+
 class SocketServer {
   constructor(httpServer, engine) {
     this.engine = engine;
     this.io = new Server(httpServer, {
       cors: {
-      origin: [process.env.FRONTEND_URL, 'https://www.goodstocks.in'],
+        origin: allowedOrigins(),
         methods: ['GET', 'POST'],
       },
     });

@@ -2,13 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PriceTick } from '../types';
 import { formatINR, formatChangePct, formatChange, formatVolume } from '../utils/formatters';
 import { MiniSparkline } from './MiniSparkline';
+import { colors, mono, avatarColor } from '../theme';
 
 interface Props {
   tick: PriceTick;
   index: number;
+  onSelect: (symbol: string) => void;
 }
 
-export const StockRow = React.memo(function StockRow({ tick, index }: Props) {
+export const StockRow = React.memo(function StockRow({ tick, onSelect }: Props) {
   const prevPrice = useRef(tick.price);
   const [flash, setFlash] = useState<'up' | 'down' | null>(null);
 
@@ -21,78 +23,67 @@ export const StockRow = React.memo(function StockRow({ tick, index }: Props) {
   }, [tick.price]);
 
   const flashBg =
-    flash === 'up'   ? 'rgba(0,229,160,0.15)' :
-    flash === 'down' ? 'rgba(255,77,109,0.15)' :
+    flash === 'up'   ? colors.upSoft :
+    flash === 'down' ? colors.downSoft :
     'transparent';
 
-  const changeColor = tick.change >= 0 ? '#00e5a0' : '#ff4d6d';
-  const rowBg = index % 2 === 0 ? '#0a0d12' : '#0d1117';
+  const changeColor = tick.change >= 0 ? colors.up : colors.down;
+  const initials = tick.symbol.replace(/[^A-Z0-9]/gi, '').slice(0, 2).toUpperCase();
 
   return (
     <tr
+      onClick={() => onSelect(tick.symbol)}
       style={{
-        background: flashBg !== 'transparent' ? flashBg : rowBg,
+        background: flashBg,
         transition: 'background-color 0.3s',
-        borderBottom: '1px solid #1e2a3a',
-        cursor: 'default',
+        borderBottom: `1px solid ${colors.border}`,
+        cursor: 'pointer',
       }}
       className="stock-row"
     >
-      <td style={{ padding: '8px 12px', color: '#7a8499', fontSize: 12, width: 40 }}>
-        {index + 1}
+      {/* Company: avatar + name + symbol */}
+      <td style={{ padding: '12px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+            background: avatarColor(tick.symbol), color: '#fff',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontWeight: 700, fontSize: 13, fontFamily: mono,
+          }}>
+            {initials}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{
+              color: colors.text, fontSize: 14, fontWeight: 600,
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200,
+            }}>
+              {tick.name}
+            </div>
+            <div style={{ color: colors.textMuted, fontSize: 12, fontFamily: mono, marginTop: 2 }}>
+              {tick.symbol} · {tick.sector}
+            </div>
+          </div>
+        </div>
       </td>
-      <td style={{ padding: '8px 12px', fontFamily: '"JetBrains Mono", monospace', fontWeight: 700, color: '#e8edf5', fontSize: 13, whiteSpace: 'nowrap' }}>
-        {tick.symbol}
-      </td>
-      <td style={{ padding: '8px 12px', color: '#7a8499', fontSize: 12, maxWidth: 180 }}>
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
-          {tick.name}
-        </span>
-      </td>
-      <td style={{ padding: '8px 12px', fontFamily: '"JetBrains Mono", monospace', color: '#e8edf5', fontSize: 13, textAlign: 'right', whiteSpace: 'nowrap' }}>
-        {formatINR(tick.price)}
-      </td>
-      <td style={{ padding: '8px 12px', fontFamily: '"JetBrains Mono", monospace', color: changeColor, fontSize: 13, textAlign: 'right', whiteSpace: 'nowrap' }}>
-        {formatChange(tick.change)}
-      </td>
-      <td style={{ padding: '8px 4px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-        <span style={{
-          display: 'inline-block',
-          padding: '2px 8px',
-          borderRadius: 12,
-          fontSize: 12,
-          fontFamily: '"JetBrains Mono", monospace',
-          fontWeight: 600,
-          background: tick.change >= 0 ? 'rgba(0,229,160,0.15)' : 'rgba(255,77,109,0.15)',
-          color: changeColor,
-        }}>
-          {formatChangePct(tick.changePct)}
-        </span>
-      </td>
-      <td style={{ padding: '8px 12px', fontFamily: '"JetBrains Mono", monospace', color: '#7a8499', fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
-        {formatINR(tick.high)}
-      </td>
-      <td style={{ padding: '8px 12px', fontFamily: '"JetBrains Mono", monospace', color: '#7a8499', fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
-        {formatINR(tick.low)}
-      </td>
-      <td style={{ padding: '8px 12px', color: '#7a8499', fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
-        {formatVolume(tick.volume)}
-      </td>
-      <td style={{ padding: '8px 12px' }}>
-        <span style={{
-          display: 'inline-block',
-          padding: '2px 8px',
-          borderRadius: 12,
-          fontSize: 11,
-          background: '#181f2e',
-          color: '#7a8499',
-          whiteSpace: 'nowrap',
-        }}>
-          {tick.sector}
-        </span>
-      </td>
-      <td style={{ padding: '8px 12px' }}>
+
+      {/* Sparkline */}
+      <td className="col-hide-mobile" style={{ padding: '12px 16px', width: 100 }}>
         <MiniSparkline symbol={tick.symbol} />
+      </td>
+
+      {/* Market price (1D): price with change stacked below */}
+      <td style={{ padding: '12px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+        <div style={{ color: colors.text, fontSize: 14, fontWeight: 600, fontFamily: mono }}>
+          {formatINR(tick.price)}
+        </div>
+        <div style={{ color: changeColor, fontSize: 12, fontFamily: mono, marginTop: 2 }}>
+          {formatChange(tick.change)} ({formatChangePct(tick.changePct)})
+        </div>
+      </td>
+
+      {/* Volume */}
+      <td className="col-hide-mobile" style={{ padding: '12px 16px', textAlign: 'right', whiteSpace: 'nowrap', color: colors.textMuted, fontSize: 13, fontFamily: mono }}>
+        {formatVolume(tick.volume)}
       </td>
     </tr>
   );

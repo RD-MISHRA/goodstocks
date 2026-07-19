@@ -1,7 +1,8 @@
 import { usePriceStore } from '../store/priceStore';
+import { colors, mono } from '../theme';
 
 const SESSION_CONFIG: Record<string, { dot: string; label: string; pulse: boolean }> = {
-  INDIAN_PRIME:    { dot: '#00e5a0', label: 'MARKET OPEN',   pulse: true  },
+  INDIAN_PRIME:    { dot: '#06a37a', label: 'MARKET OPEN',   pulse: true  },
   PRE_MARKET:      { dot: '#f59e0b', label: 'PRE-MARKET',    pulse: false },
   INDIAN_EXTENDED: { dot: '#7a8499', label: 'AFTER HOURS',   pulse: false },
   NIGHT_ARENA:     { dot: '#a855f7', label: 'NIGHT ARENA',   pulse: false },
@@ -35,7 +36,7 @@ export function SessionBadge({ ist }: { ist?: string }) {
         {config.label}
       </span>
       {ist && (
-        <span style={{ fontSize: 11, color: '#7a8499', fontFamily: '"JetBrains Mono", monospace' }}>
+        <span style={{ fontSize: 11, color: colors.textMuted, fontFamily: mono, whiteSpace: 'nowrap' }}>
           {ist}
         </span>
       )}

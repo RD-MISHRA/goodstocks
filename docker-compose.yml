@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: stockarena-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stockarena}
+      POSTGRES_USER: ${POSTGRES_USER:-rdmishra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rdmishra}
+    ports:
+      # bound to localhost only — not reachable from the public internet
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - stockarena_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rdmishra} -d ${POSTGRES_DB:-stockarena}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./stockarena-backend
+    container_name: stockarena-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-rdmishra}:${POSTGRES_PASSWORD:-rdmishra}@postgres:5432/${POSTGRES_DB:-stockarena}
+      FRONTEND_URL: ${FRONTEND_URL:-https://goodstocks.in}
+      # skip the one-time history backfill on restarts once data exists
+      BACKFILL_SKIP_IF_POPULATED: "1"
+    ports:
+      # only the host's Nginx talks to the backend
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  stockarena_pgdata:

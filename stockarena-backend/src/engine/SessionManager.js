@@ -73,4 +73,19 @@ function getStatus() {
   };
 }
 
-module.exports = { getCurrentSession, getVolatilityMultiplier, getStatus, getISTTime };
+function isTradingDay(ist) {
+  const dow = ist.getUTCDay();
+  if (dow === 0 || dow === 6) return false;
+  if (NSE_HOLIDAYS_2026.has(toDateString(ist))) return false;
+  return true;
+}
+
+module.exports = {
+  getCurrentSession,
+  getVolatilityMultiplier,
+  getStatus,
+  getISTTime,
+  toDateString,
+  isTradingDay,
+  NSE_HOLIDAYS_2026,
+};

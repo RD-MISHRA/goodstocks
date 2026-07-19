@@ -1,10 +1,14 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useSocket } from './hooks/useSocket';
+import { useIsMobile } from './hooks/useIsMobile';
 import { usePriceStore } from './store/priceStore';
 import { TickerBar } from './components/TickerBar';
 import { SessionBadge } from './components/SessionBadge';
-import { IndexCard } from './components/IndexCard';
+import { IndexStat } from './components/IndexStat';
 import { StockTable, type SortColumn } from './components/StockTable';
+import { StockChartModal } from './components/StockChartModal';
+import { IndexChartModal } from './components/IndexChartModal';
+import { colors } from './theme';
 import type { PriceTick } from './types';
 
 const SECTORS = ['All', 'Banking', 'IT', 'Energy', 'FMCG', 'Auto', 'Finance',
@@ -81,12 +85,15 @@ function sortStocks(stocks: PriceTick[], col: SortColumn, dir: 'asc' | 'desc'): 
 
 export default function App() {
   const { connected } = useSocket();
+  const isMobile = useIsMobile();
   const prices = usePriceStore((s) => s.prices);
   const [selectedSector, setSelectedSector] = useState('All');
   const [sortColumn, setSortColumn] = useState<SortColumn>('symbol');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [searchQuery, setSearchQuery] = useState('');
   const [ist, setIst] = useState('');
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<'NIFTY' | 'SENSEX' | null>(null);
 
   // Update IST clock every second
   useEffect(() => {
@@ -114,6 +121,15 @@ export default function App() {
     }
   };
 
+  // Groww-style "Top movers" quick tabs (each just drives the sort).
+  const MOVERS: { key: string; label: string; col: SortColumn; dir: 'asc' | 'desc' }[] = [
+    { key: 'gainers', label: 'Gainers',         col: 'changePct', dir: 'desc' },
+    { key: 'losers',  label: 'Losers',          col: 'changePct', dir: 'asc'  },
+    { key: 'volume',  label: 'Volume shockers', col: 'volume',    dir: 'desc' },
+    { key: 'all',     label: 'All',             col: 'symbol',    dir: 'asc'  },
+  ];
+  const activeMover = MOVERS.find((m) => m.col === sortColumn && m.dir === sortDirection)?.key ?? '';
+
   const filteredStocks = useMemo(() => {
     let arr = Object.values(prices);
 
@@ -131,8 +147,11 @@ export default function App() {
     return sortStocks(arr, sortColumn, sortDirection);
   }, [prices, selectedSector, searchQuery, sortColumn, sortDirection]);
 
+  const headerHeight = isMobile ? 96 : 56;
+  const pad = isMobile ? 12 : 24;
+
   return (
-    <div style={{ background: '#0a0d12', minHeight: '100vh', color: '#e8edf5' }}>
+    <div style={{ background: colors.pageBg, minHeight: '100vh', color: colors.text }}>
       {/* Ticker bar */}
       <TickerBar />
 
@@ -143,106 +162,175 @@ export default function App() {
         left: 0,
         right: 0,
         zIndex: 40,
-        background: '#0a0d12',
-        borderBottom: '1px solid #1e2a3a',
-        padding: '0 24px',
-        height: 56,
+        background: colors.surface,
+        borderBottom: `1px solid ${colors.border}`,
+        padding: isMobile ? `8px ${pad}px` : `0 ${pad}px`,
+        height: headerHeight,
         display: 'flex',
-        alignItems: 'center',
-        gap: 24,
+        flexDirection: isMobile ? 'column' : 'row',
+        alignItems: isMobile ? 'stretch' : 'center',
+        justifyContent: 'center',
+        gap: isMobile ? 8 : 24,
       }}>
-        {/* Logo */}
-        <div style={{ fontWeight: 800, fontSize: 20, letterSpacing: '-0.5px', color: '#e8edf5', flexShrink: 0 }}>
-          Stock<span style={{ color: '#00e5a0' }}>Arena</span>
+        {/* Top row: logo + session + status */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 24, width: '100%' }}>
+          {/* Logo */}
+          <div style={{ fontWeight: 800, fontSize: isMobile ? 17 : 20, letterSpacing: '-0.5px', color: colors.text, flexShrink: 0 }}>
+            Good<span style={{ color: colors.accent }}> Stocks</span>
+          </div>
+
+          {/* Session badge - center */}
+          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', overflow: 'hidden' }}>
+            <SessionBadge ist={ist} />
+          </div>
+
+          {/* Search (desktop, inline) */}
+          {!isMobile && (
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search symbol or company..."
+              style={{
+                background: colors.surface,
+                border: `1px solid ${colors.border}`,
+                borderRadius: 8,
+                padding: '6px 12px',
+                color: colors.text,
+                fontSize: 13,
+                outline: 'none',
+                width: 220,
+              }}
+            />
+          )}
+
+          {/* Connection status */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <span style={{
+              width: 8, height: 8, borderRadius: '50%',
+              background: connected ? colors.up : colors.down,
+              display: 'inline-block',
+            }} />
+            <span style={{ fontSize: 11, color: colors.textMuted }}>{connected ? 'LIVE' : 'OFFLINE'}</span>
+          </div>
         </div>
 
-        {/* Session badge - center */}
-        <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
-          <SessionBadge ist={ist} />
-        </div>
-
-        {/* Search */}
-        <input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search symbol or company..."
-          style={{
-            background: '#111620',
-            border: '1px solid #1e2a3a',
-            borderRadius: 8,
-            padding: '6px 12px',
-            color: '#e8edf5',
-            fontSize: 13,
-            outline: 'none',
-            width: 220,
-          }}
-        />
-
-        {/* Connection status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          <span style={{
-            width: 8, height: 8, borderRadius: '50%',
-            background: connected ? '#00e5a0' : '#ff4d6d',
-            display: 'inline-block',
-          }} />
-          <span style={{ fontSize: 11, color: '#7a8499' }}>{connected ? 'LIVE' : 'OFFLINE'}</span>
-        </div>
+        {/* Search (mobile, full-width second row) */}
+        {isMobile && (
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search symbol or company..."
+            style={{
+              background: colors.surface,
+              border: `1px solid ${colors.border}`,
+              borderRadius: 8,
+              padding: '8px 12px',
+              color: colors.text,
+              fontSize: 14,
+              outline: 'none',
+              width: '100%',
+            }}
+          />
+        )}
       </div>
 
       {/* Main content — offset for fixed bars */}
-      <div style={{ paddingTop: 36 + 56, paddingBottom: 32 }}>
+      <div style={{ paddingTop: 36 + headerHeight, paddingBottom: 32, maxWidth: 1120, margin: '0 auto' }}>
 
-        {/* Index cards */}
-        <div style={{ display: 'flex', gap: 16, padding: '20px 24px', flexWrap: 'wrap' }}>
-          <IndexCard name="NIFTY 50" value={nifty.value} change={nifty.change} changePct={nifty.changePct} />
-          <IndexCard name="SENSEX" value={sensex.value} change={sensex.change} changePct={sensex.changePct} />
-        </div>
-
-        {/* Sector filter tabs */}
+        {/* Indices strip (Groww-style sub-header) */}
         <div style={{
           display: 'flex',
-          gap: 8,
-          padding: '0 24px 16px',
+          gap: isMobile ? 20 : 36,
+          padding: `${isMobile ? 12 : 16}px ${pad}px`,
           overflowX: 'auto',
-          flexWrap: 'nowrap',
+          WebkitOverflowScrolling: 'touch',
         }}>
-          {SECTORS.map((sector) => (
-            <button
-              key={sector}
-              onClick={() => setSelectedSector(sector)}
+          <IndexStat name="NIFTY 50" value={nifty.value} change={nifty.change} changePct={nifty.changePct} onClick={() => setSelectedIndex('NIFTY')} />
+          <IndexStat name="SENSEX" value={sensex.value} change={sensex.change} changePct={sensex.changePct} onClick={() => setSelectedIndex('SENSEX')} />
+        </div>
+
+        {/* Top movers section */}
+        <div style={{ padding: `${isMobile ? 6 : 10}px ${pad}px 0` }}>
+          <div style={{ fontSize: isMobile ? 17 : 19, fontWeight: 700, color: colors.text, marginBottom: 14 }}>
+            Top movers today
+          </div>
+
+          {/* Movers tabs + sector dropdown */}
+          <div style={{
+            display: 'flex',
+            gap: 8,
+            marginBottom: 14,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}>
+            {MOVERS.map((m) => (
+              <button
+                key={m.key}
+                onClick={() => { setSortColumn(m.col); setSortDirection(m.dir); }}
+                style={{
+                  padding: '7px 16px',
+                  borderRadius: 20,
+                  border: `1px solid ${activeMover === m.key ? colors.text : colors.borderStrong}`,
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  background: colors.surface,
+                  color: activeMover === m.key ? colors.text : colors.textMuted,
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+
+            <div style={{ flex: 1 }} />
+
+            <select
+              value={selectedSector}
+              onChange={(e) => setSelectedSector(e.target.value)}
               style={{
-                padding: '6px 14px',
-                borderRadius: 8,
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 12,
+                padding: '7px 12px',
+                borderRadius: 20,
+                border: `1px solid ${colors.borderStrong}`,
+                background: colors.surface,
+                color: colors.text,
+                fontSize: 13,
                 fontWeight: 600,
-                whiteSpace: 'nowrap',
-                background: selectedSector === sector ? '#00e5a0' : '#111620',
-                color: selectedSector === sector ? '#0a0d12' : '#7a8499',
-                transition: 'background 0.15s',
+                cursor: 'pointer',
+                outline: 'none',
               }}
             >
-              {sector}
-            </button>
-          ))}
-        </div>
+              {SECTORS.map((sector) => (
+                <option key={sector} value={sector}>{sector === 'All' ? 'All sectors' : sector}</option>
+              ))}
+            </select>
+          </div>
 
-        {/* Stock count */}
-        <div style={{ padding: '0 24px 8px', color: '#7a8499', fontSize: 12 }}>
-          {filteredStocks.length} stocks
-        </div>
-
-        {/* Stock table */}
-        <div style={{ padding: '0 24px' }}>
+          {/* Stock table */}
           <StockTable
             stocks={filteredStocks}
             sortColumn={sortColumn}
             sortDirection={sortDirection}
             onSort={handleSort}
+            onSelect={setSelectedSymbol}
           />
+
+          <div style={{ padding: '10px 2px', color: colors.textMuted, fontSize: 12 }}>
+            {filteredStocks.length} stocks
+          </div>
         </div>
       </div>
+
+      {selectedSymbol && (
+        <StockChartModal symbol={selectedSymbol} onClose={() => setSelectedSymbol(null)} />
+      )}
+
+      {selectedIndex === 'NIFTY' && (
+        <IndexChartModal name="NIFTY 50" weights={NIFTY_WEIGHTS} base={NIFTY_BASE} onClose={() => setSelectedIndex(null)} />
+      )}
+      {selectedIndex === 'SENSEX' && (
+        <IndexChartModal name="SENSEX" weights={SENSEX_WEIGHTS} base={SENSEX_BASE} onClose={() => setSelectedIndex(null)} />
+      )}
     </div>
   );
 }

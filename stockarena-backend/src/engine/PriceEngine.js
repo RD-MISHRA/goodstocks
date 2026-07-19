@@ -1,16 +1,12 @@
 const STOCKS = require('./StockRegistry');
 const SessionManager = require('./SessionManager');
 const CandleStore = require('./CandleStore');
+const { simulateNextPrice } = require('./simulateStep');
+const { todayIST } = require('./tradingDays');
+const { upsertDailyCandlesChunked } = require('../db/dailyCandleWriter');
 
 const DT = 1 / (252 * 6.5 * 3600);
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-
-function randomNormal() {
-  let u = 0, v = 0;
-  while (u === 0) u = Math.random();
-  while (v === 0) v = Math.random();
-  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-}
 
 function getISTHHMM() {
   const ist = new Date(Date.now() + IST_OFFSET_MS);
@@ -26,6 +22,9 @@ class PriceEngine {
     this.dayLow = {};
     this.volumes = {};
     this.lastDayReset = -1;
+    // The trading day currently being accumulated; the bar is persisted under
+    // this label when the day rolls over at the 9:15 IST reset.
+    this.currentTradingDay = todayIST();
 
     for (const sym of this.symbols) {
       const stock = STOCKS[sym];
@@ -47,6 +46,11 @@ class PriceEngine {
 
     if (totalMin >= resetMin && totalMin < resetMin + 2 && this.lastDayReset !== today) {
       this.lastDayReset = today;
+
+      // End-of-day batch: persist the day that just completed before clearing it.
+      this._persistDayClose(this.currentTradingDay);
+      this.currentTradingDay = todayIST();
+
       for (const sym of this.symbols) {
         this.dayOpen[sym] = this.prices[sym];
         this.dayHigh[sym] = this.prices[sym];
@@ -54,6 +58,24 @@ class PriceEngine {
         this.volumes[sym] = 0;
       }
     }
+  }
+
+  // Snapshot the completed day's OHLCV for every symbol and upsert it.
+  // Fire-and-forget: a DB hiccup must never stall the live tick loop.
+  _persistDayClose(tradingDay) {
+    const rows = this.symbols.map((sym) => ({
+      symbol: sym,
+      trading_day: tradingDay,
+      open: this.dayOpen[sym],
+      high: this.dayHigh[sym],
+      low: this.dayLow[sym],
+      close: this.prices[sym],
+      volume: this.volumes[sym],
+    }));
+
+    upsertDailyCandlesChunked(rows)
+      .then((n) => console.log(`[DB] Persisted ${n} daily candles for ${tradingDay}`))
+      .catch((err) => console.error(`[DB] Failed to persist daily candles for ${tradingDay}:`, err.message));
   }
 
   tick() {
@@ -67,22 +89,8 @@ class PriceEngine {
     for (const sym of this.symbols) {
       const stock = STOCKS[sym];
       const lastPrice = this.prices[sym];
-      const effectiveVol = stock.volatility * sessionMultiplier;
 
-      const Z = randomNormal();
-      let newPrice = lastPrice * Math.exp(
-        (stock.drift - 0.5 * effectiveVol * effectiveVol) * DT +
-        effectiveVol * Math.sqrt(DT) * Z
-      );
-
-      // mean reversion
-      const pull = stock.meanReversionSpeed * (stock.basePrice - newPrice) / stock.basePrice * DT * 10;
-      newPrice = newPrice + newPrice * pull;
-
-      // clamp
-      newPrice = Math.max(stock.basePrice * 0.20, newPrice);
-      newPrice = Math.min(stock.basePrice * 4.00, newPrice);
-      newPrice = Math.round(newPrice * 100) / 100;
+      const newPrice = simulateNextPrice(lastPrice, stock, DT, sessionMultiplier);
 
       this.prices[sym] = newPrice;
       this.dayHigh[sym] = Math.max(this.dayHigh[sym], newPrice);
@@ -158,6 +166,21 @@ class PriceEngine {
 
   getHistory(sym, limit = 100) {
     return this.candleStore.getCandles(sym, limit);
+  }
+
+  // The current, still-forming daily bar for a symbol — used to append a live
+  // last candle onto the persisted daily history served to charts.
+  getTodayBar(sym) {
+    if (this.prices[sym] === undefined) return null;
+    return {
+      symbol: sym,
+      trading_day: this.currentTradingDay,
+      open: this.dayOpen[sym],
+      high: this.dayHigh[sym],
+      low: this.dayLow[sym],
+      close: this.prices[sym],
+      volume: this.volumes[sym],
+    };
   }
 }
 

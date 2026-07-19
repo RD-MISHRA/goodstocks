@@ -2,13 +2,26 @@ const express = require('express');
 const cors = require('cors');
 const SessionManager = require('./engine/SessionManager');
 const STOCKS = require('./engine/StockRegistry');
+const { getDailyCandles } = require('./db/dailyCandleWriter');
+
+// Same allowlist logic as the socket server: env (comma-separated) + site + dev.
+function allowedOrigins() {
+  const fromEnv = (process.env.FRONTEND_URL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [
+    ...fromEnv,
+    'https://goodstocks.in',
+    'https://www.goodstocks.in',
+    'http://localhost:5173',
+  ];
+}
 
 function createApp(engine) {
   const app = express();
 
-  app.use(cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-  }));
+  app.use(cors({ origin: allowedOrigins() }));
   app.use(express.json());
 
   app.get('/health', (req, res) => {
@@ -61,6 +74,30 @@ function createApp(engine) {
 
   app.get('/api/session', (req, res) => {
     res.json(SessionManager.getStatus());
+  });
+
+  // One year of persisted daily candles + today's still-forming bar, for charts.
+  app.get('/api/daily-history/:symbol', async (req, res) => {
+    const sym = req.params.symbol.toUpperCase();
+    if (!STOCKS[sym]) return res.status(404).json({ error: 'Symbol not found' });
+
+    try {
+      const stored = await getDailyCandles(sym);
+      const todayBar = engine.getTodayBar(sym);
+
+      // Replace any stored row for today (e.g. from a same-day backfill) with the
+      // live forming bar, then append it so the chart's last candle stays current.
+      let candles = stored;
+      if (todayBar) {
+        candles = stored.filter((c) => c.trading_day !== todayBar.trading_day);
+        candles.push(todayBar);
+      }
+
+      res.json({ symbol: sym, candles });
+    } catch (err) {
+      console.error('[API] daily-history failed:', err.message);
+      res.status(503).json({ error: 'History store unavailable' });
+    }
   });
 
   return app;

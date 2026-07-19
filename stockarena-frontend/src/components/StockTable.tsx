@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { PriceTick } from '../types';
 import { StockRow } from './StockRow';
+import { colors } from '../theme';
 
 export type SortColumn = 'symbol' | 'price' | 'change' | 'changePct' | 'high' | 'low' | 'volume';
 
@@ -9,63 +10,58 @@ interface Props {
   sortColumn: SortColumn;
   sortDirection: 'asc' | 'desc';
   onSort: (col: SortColumn) => void;
+  onSelect: (symbol: string) => void;
 }
 
-const thStyle = (active: boolean, align?: string): CSSProperties => ({
-  padding: '10px 12px',
-  color: active ? '#e8edf5' : '#7a8499',
-  fontSize: 11,
+const thBase: CSSProperties = {
+  padding: '12px 16px',
+  fontSize: 12,
   fontWeight: 600,
-  textAlign: (align as 'left' | 'right') || 'left',
-  letterSpacing: '0.5px',
-  borderBottom: '1px solid #1e2a3a',
-  cursor: 'pointer',
-  userSelect: 'none',
+  letterSpacing: '0.2px',
+  borderBottom: `1px solid ${colors.border}`,
+  background: colors.surface,
   whiteSpace: 'nowrap',
-  background: '#111620',
-});
-
-const staticThStyle: CSSProperties = {
-  padding: '10px 12px',
-  color: '#7a8499',
-  fontSize: 11,
-  fontWeight: 600,
-  textAlign: 'left',
-  letterSpacing: '0.5px',
-  borderBottom: '1px solid #1e2a3a',
-  background: '#111620',
+  userSelect: 'none',
 };
 
-export function StockTable({ stocks, sortColumn, sortDirection, onSort }: Props) {
+const th = (active: boolean, align: 'left' | 'right', clickable = true): CSSProperties => ({
+  ...thBase,
+  color: active ? colors.text : colors.textMuted,
+  textAlign: align,
+  cursor: clickable ? 'pointer' : 'default',
+});
+
+export function StockTable({ stocks, sortColumn, sortDirection, onSort, onSelect }: Props) {
   const arrow = sortDirection === 'asc' ? ' ↑' : ' ↓';
   const s = (col: SortColumn) => sortColumn === col ? arrow : '';
 
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}>
-        <thead>
-          <tr style={{ position: 'sticky', top: 0, zIndex: 10 }}>
-            <th style={staticThStyle}>#</th>
-            <th style={thStyle(sortColumn === 'symbol')} onClick={() => onSort('symbol')}>Symbol{s('symbol')}</th>
-            <th style={staticThStyle}>Company</th>
-            <th style={thStyle(sortColumn === 'price', 'right')} onClick={() => onSort('price')}>Price{s('price')}</th>
-            <th style={thStyle(sortColumn === 'change', 'right')} onClick={() => onSort('change')}>Change{s('change')}</th>
-            <th style={thStyle(sortColumn === 'changePct', 'right')} onClick={() => onSort('changePct')}>Chg%{s('changePct')}</th>
-            <th style={thStyle(sortColumn === 'high', 'right')} onClick={() => onSort('high')}>High{s('high')}</th>
-            <th style={thStyle(sortColumn === 'low', 'right')} onClick={() => onSort('low')}>Low{s('low')}</th>
-            <th style={thStyle(sortColumn === 'volume', 'right')} onClick={() => onSort('volume')}>Volume{s('volume')}</th>
-            <th style={staticThStyle}>Sector</th>
-            <th style={staticThStyle}>Chart</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stocks.map((tick, i) => (
-            <StockRow key={tick.symbol} tick={tick} index={i} />
-          ))}
-        </tbody>
-      </table>
+    <div style={{
+      background: colors.surface,
+      border: `1px solid ${colors.border}`,
+      borderRadius: 14,
+      overflow: 'hidden',
+      boxShadow: '0 1px 3px rgba(16,24,40,0.04)',
+    }}>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}>
+          <thead>
+            <tr>
+              <th style={th(sortColumn === 'symbol', 'left')} onClick={() => onSort('symbol')}>Company{s('symbol')}</th>
+              <th className="col-hide-mobile" style={th(false, 'left', false)}></th>
+              <th style={th(sortColumn === 'changePct', 'right')} onClick={() => onSort('changePct')}>Market price (1D){s('changePct')}</th>
+              <th className="col-hide-mobile" style={th(sortColumn === 'volume', 'right')} onClick={() => onSort('volume')}>Volume{s('volume')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stocks.map((tick, i) => (
+              <StockRow key={tick.symbol} tick={tick} index={i} onSelect={onSelect} />
+            ))}
+          </tbody>
+        </table>
+      </div>
       {stocks.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '48px 0', color: '#7a8499' }}>
+        <div style={{ textAlign: 'center', padding: '48px 0', color: colors.textMuted }}>
           No stocks match the filter.
         </div>
       )}

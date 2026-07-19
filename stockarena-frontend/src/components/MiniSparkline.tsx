@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { socket } from '../socket/socket';
+import { colors } from '../theme';
 import type { Candle } from '../types';
 
 interface Props {
@@ -28,13 +29,13 @@ export function MiniSparkline({ symbol }: Props) {
 
   if (candles.length < 2) {
     return (
-      <div style={{ width: 80, height: 32, background: '#181f2e', borderRadius: 4 }} />
+      <div style={{ width: 80, height: 32, background: colors.chipBg, borderRadius: 4 }} />
     );
   }
 
   const first = candles[0].close;
   const last = candles[candles.length - 1].close;
-  const lineColor = last >= first ? '#00e5a0' : '#ff4d6d';
+  const lineColor = last >= first ? colors.up : colors.down;
   const data = candles.map((c) => ({ v: c.close }));
 
   return (
